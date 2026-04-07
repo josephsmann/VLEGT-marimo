@@ -85,17 +85,17 @@ def _(C_slider, V_slider, np, plt):
     C = C_slider.value
 
     # Frequency of hawks (p)
-    p = np.linspace(0, 1, 200)
+    p_a = np.linspace(0, 1, 200)
 
     # Expected fitness of Hawk: p*(V-C)/2 + (1-p)*V
-    W_hawk = p * (V - C) / 2 + (1 - p) * V
+    W_hawk_a = p_a * (V - C) / 2 + (1 - p_a) * V
 
     # Expected fitness of Dove: p*0 + (1-p)*V/2
-    W_dove = (1 - p) * V / 2
+    W_dove_a = (1 - p_a) * V / 2
 
     fig, ax = plt.subplots(figsize=(8, 5))
-    ax.plot(p, W_hawk, label="Hawk fitness", color="firebrick", linewidth=2)
-    ax.plot(p, W_dove, label="Dove fitness", color="steelblue", linewidth=2)
+    ax.plot(p_a, W_hawk_a, label="Hawk fitness", color="firebrick", linewidth=2)
+    ax.plot(p_a, W_dove_a, label="Dove fitness", color="steelblue", linewidth=2)
 
     # ESS: p* = V/C (when V < C)
     if V < C:
@@ -103,9 +103,13 @@ def _(C_slider, V_slider, np, plt):
         W_star = (1 - p_star) * V / 2
         ax.axvline(p_star, color="gray", linestyle="--", alpha=0.7)
         ax.plot(p_star, W_star, "ko", markersize=8)
-        ax.annotate(f"ESS: p* = V/C = {p_star:.2f}",
-                    xy=(p_star, W_star), xytext=(p_star + 0.1, W_star + 0.5),
-                    arrowprops=dict(arrowstyle="->"), fontsize=11)
+        ax.annotate(
+            f"ESS: p* = V/C = {p_star:.2f}",
+            xy=(p_star, W_star),
+            xytext=(p_star + 0.1, W_star + 0.5),
+            arrowprops=dict(arrowstyle="->"),
+            fontsize=11,
+        )
 
     ax.set_xlabel("Proportion of Hawks (p)", fontsize=12)
     ax.set_ylabel("Expected Fitness", fontsize=12)
@@ -182,7 +186,7 @@ def _(mo):
 
 @app.cell(hide_code=True)
 def _(mo):
-    pop_size = mo.ui.slider(50, 500, value=200, step=50, label="Population size")
+    pop_size = mo.ui.slider(50, 5000, value=200, step=50, label="Population size")
     n_generations = mo.ui.slider(20, 200, value=100, step=10, label="Generations")
     initial_hawk_freq = mo.ui.slider(
         0.0, 1.0, value=0.5, step=0.05, label="Initial hawk frequency"
@@ -218,51 +222,51 @@ def _(
     def simulate_hawk_dove(N, n_gen, p0, V_val, C_val, rng):
         """Simulate hawk-dove dynamics in a finite population."""
         n_hawks = int(N * p0)
-        hawk_freqs = np.zeros(n_gen + 1)
-        hawk_freqs[0] = n_hawks / N
+        hawk_freqs_a = np.zeros(n_gen + 1)
+        hawk_freqs_a[0] = n_hawks / N
         baseline = C_val + 1
 
         for gen in range(n_gen):
-            strategies = np.array([1] * n_hawks + [0] * (N - n_hawks))
-            rng.shuffle(strategies)
+            strategies_a = np.array([1] * n_hawks + [0] * (N - n_hawks))
+            rng.shuffle(strategies_a)
 
-            fitness = np.full(N, baseline, dtype=float)
-            indices = rng.permutation(N)
+            fitness_a = np.full(N, baseline, dtype=float)
+            indices_a = rng.permutation(N)
             for i in range(0, N - 1, 2):
-                a, b = indices[i], indices[i + 1]
-                sa, sb = strategies[a], strategies[b]
+                a, b = indices_a[i], indices_a[i + 1]
+                sa, sb = strategies_a[a], strategies_a[b]
                 if sa == 1 and sb == 1:
                     if rng.random() < 0.5:
-                        fitness[a] += V_val
-                        fitness[b] -= C_val
+                        fitness_a[a] += V_val
+                        fitness_a[b] -= C_val
                     else:
-                        fitness[a] -= C_val
-                        fitness[b] += V_val
+                        fitness_a[a] -= C_val
+                        fitness_a[b] += V_val
                 elif sa == 1 and sb == 0:
-                    fitness[a] += V_val
+                    fitness_a[a] += V_val
                 elif sa == 0 and sb == 1:
-                    fitness[b] += V_val
+                    fitness_a[b] += V_val
                 else:
                     if rng.random() < 0.5:
-                        fitness[a] += V_val
+                        fitness_a[a] += V_val
                     else:
-                        fitness[b] += V_val
+                        fitness_a[b] += V_val
 
-            fitness = np.maximum(fitness, 0)
-            hawk_fitness_total = fitness[strategies == 1].sum()
-            total_fitness = fitness.sum()
+            fitness_a = np.maximum(fitness_a, 0)
+            hawk_fitness_total = fitness_a[strategies_a == 1].sum()
+            total_fitness = fitness_a.sum()
             if total_fitness > 0:
                 n_hawks = rng.binomial(N, hawk_fitness_total / total_fitness)
             else:
                 n_hawks = rng.binomial(N, 0.5)
 
-            hawk_freqs[gen + 1] = n_hawks / N
+            hawk_freqs_a[gen + 1] = n_hawks / N
 
-        return hawk_freqs
+        return hawk_freqs_a
 
 
     _rng = np.random.default_rng()
-    _all_runs = [
+    _all_runs_l = [
         simulate_hawk_dove(
             pop_size.value,
             n_generations.value,
@@ -275,12 +279,12 @@ def _(
     ]
 
     fig2, ax2 = plt.subplots(figsize=(8, 5))
-    for _run in _all_runs:
+    for _run in _all_runs_l:
         ax2.plot(_run, alpha=0.4, linewidth=1.2, color="steelblue")
 
-    _mean_freqs = np.mean(_all_runs, axis=0)
+    _mean_freqs_a = np.mean(_all_runs_l, axis=0)
     ax2.plot(
-        _mean_freqs, color="firebrick", linewidth=2.5, label="Mean trajectory"
+        _mean_freqs_a, color="firebrick", linewidth=2.5, label="Mean trajectory"
     )
 
     if V < C:

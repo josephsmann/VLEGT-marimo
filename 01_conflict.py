@@ -114,7 +114,7 @@ def _(C_slider, V_slider, np, plt):
     ax.set_xlim(0, 1)
     fig.tight_layout()
     fig
-    return
+    return C, V
 
 
 @app.cell
@@ -129,7 +129,8 @@ def _(mo):
     - but we multiply by $0.5$ because the fight is a 50-50 chance for each hawk to win, so the expected payoff is the average of winning and losing outcomes.
     - in H-D, the hawk gets the full resource value $V$ because it escalates and wins, while the dove gets nothing because it retreats.
     - in D-D, the winner gets $V$ and the loser gets $0$. but again we multiply by $0.5$ because each dove has an equal chance of winning the display, so the expected payoff is the average of winning and losing outcomes.
-    -
+
+
     ### Key takeaways:
     -
 
@@ -141,6 +142,166 @@ def _(mo):
 
 @app.cell
 def _():
+    return
+
+
+@app.cell(hide_code=True)
+def _(mo):
+    mo.md(r"""
+    ## Probabilistic Simulation
+
+    The analytical ESS tells us _where_ the equilibrium is, but how does a population actually _get there_?
+
+    This simulation runs a finite population of Hawks and Doves through repeated random pairings. Each generation:
+    1. Individuals are randomly paired for contests
+    2. Payoffs accumulate as fitness
+    3. The next generation is sampled proportional to fitness (selection)
+
+    Watch how the Hawk frequency converges to the ESS prediction $p^* = V/C$.
+    """)
+    return
+
+
+@app.cell(hide_code=True)
+def _(mo):
+    mo.md(r"""
+    ### How the simulation works
+
+    Each generation:
+
+    1. A population of $N$ individuals is assigned strategies — Hawk or Dove — based on the current frequencies
+    2. Individuals are randomly paired for contests. Each individual starts with a baseline fitness of $C + 1$
+    3. Contest outcomes are resolved stochastically according to the payoff matrix:
+       - **Hawk vs Hawk**: a coin flip decides the winner — winner gains $V$, loser pays $C$
+       - **Hawk vs Dove**: the hawk takes $V$, the dove retreats with nothing
+       - **Dove vs Dove**: a coin flip decides — winner gains $V$, loser gets nothing
+    4. The next generation is sampled proportional to fitness: individuals with higher fitness are more likely to be represented
+    """)
+    return
+
+
+@app.cell(hide_code=True)
+def _(mo):
+    pop_size = mo.ui.slider(50, 500, value=200, step=50, label="Population size")
+    n_generations = mo.ui.slider(20, 200, value=100, step=10, label="Generations")
+    initial_hawk_freq = mo.ui.slider(
+        0.0, 1.0, value=0.5, step=0.05, label="Initial hawk frequency"
+    )
+    n_runs = mo.ui.slider(1, 20, value=5, step=1, label="Number of runs")
+    run_button = mo.ui.run_button(label="Run simulation")
+    mo.hstack(
+        [
+            mo.vstack([pop_size, n_generations]),
+            mo.vstack([initial_hawk_freq, n_runs]),
+            run_button,
+        ]
+    )
+    return initial_hawk_freq, n_generations, n_runs, pop_size, run_button
+
+
+@app.cell
+def _(
+    C,
+    V,
+    initial_hawk_freq,
+    mo,
+    n_generations,
+    n_runs,
+    np,
+    plt,
+    pop_size,
+    run_button,
+):
+    mo.stop(not run_button.value)
+
+
+    def simulate_hawk_dove(N, n_gen, p0, V_val, C_val, rng):
+        """Simulate hawk-dove dynamics in a finite population."""
+        n_hawks = int(N * p0)
+        hawk_freqs = np.zeros(n_gen + 1)
+        hawk_freqs[0] = n_hawks / N
+        baseline = C_val + 1
+
+        for gen in range(n_gen):
+            strategies = np.array([1] * n_hawks + [0] * (N - n_hawks))
+            rng.shuffle(strategies)
+
+            fitness = np.full(N, baseline, dtype=float)
+            indices = rng.permutation(N)
+            for i in range(0, N - 1, 2):
+                a, b = indices[i], indices[i + 1]
+                sa, sb = strategies[a], strategies[b]
+                if sa == 1 and sb == 1:
+                    if rng.random() < 0.5:
+                        fitness[a] += V_val
+                        fitness[b] -= C_val
+                    else:
+                        fitness[a] -= C_val
+                        fitness[b] += V_val
+                elif sa == 1 and sb == 0:
+                    fitness[a] += V_val
+                elif sa == 0 and sb == 1:
+                    fitness[b] += V_val
+                else:
+                    if rng.random() < 0.5:
+                        fitness[a] += V_val
+                    else:
+                        fitness[b] += V_val
+
+            fitness = np.maximum(fitness, 0)
+            hawk_fitness_total = fitness[strategies == 1].sum()
+            total_fitness = fitness.sum()
+            if total_fitness > 0:
+                n_hawks = rng.binomial(N, hawk_fitness_total / total_fitness)
+            else:
+                n_hawks = rng.binomial(N, 0.5)
+
+            hawk_freqs[gen + 1] = n_hawks / N
+
+        return hawk_freqs
+
+
+    _rng = np.random.default_rng()
+    _all_runs = [
+        simulate_hawk_dove(
+            pop_size.value,
+            n_generations.value,
+            initial_hawk_freq.value,
+            V,
+            C,
+            _rng,
+        )
+        for _ in range(n_runs.value)
+    ]
+
+    fig2, ax2 = plt.subplots(figsize=(8, 5))
+    for _run in _all_runs:
+        ax2.plot(_run, alpha=0.4, linewidth=1.2, color="steelblue")
+
+    _mean_freqs = np.mean(_all_runs, axis=0)
+    ax2.plot(
+        _mean_freqs, color="firebrick", linewidth=2.5, label="Mean trajectory"
+    )
+
+    if V < C:
+        _p_star = V / C
+        ax2.axhline(
+            _p_star,
+            color="gray",
+            linestyle="--",
+            alpha=0.7,
+            label=f"ESS p* = V/C = {_p_star:.2f}",
+        )
+
+    ax2.set_xlabel("Generation", fontsize=12)
+    ax2.set_ylabel("Hawk Frequency", fontsize=12)
+    ax2.set_title(
+        f"Hawk-Dove Simulation (N={pop_size.value}, V={V}, C={C})", fontsize=14
+    )
+    ax2.set_ylim(-0.02, 1.02)
+    ax2.legend(fontsize=11)
+    fig2.tight_layout()
+    fig2
     return
 
 
